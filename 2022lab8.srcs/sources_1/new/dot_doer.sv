@@ -50,6 +50,11 @@ module dot_doer(
     assign last_group = layer_sel ? 8'd195 : 8'd7; // count starts at 0
     assign next_sum = acc + {{14{mac4_result[17]}}, mac4_result};
     assign shifted  = next_sum >>> shift_amt;
+
+    // using OR reduction instead of if/else to help with timing
+    logic clamp_neg, clamp_big;
+    assign clamp_neg = shifted[31];      // shifted < 0
+    assign clamp_big = |shifted[31:7];   // shifted > 127 (only when !clamp_neg)
     
     always_ff @(posedge clk) begin
         if (rst) begin
@@ -70,10 +75,10 @@ module dot_doer(
                 if (group_count == last_group) begin
                     if (layer_sel) begin
                         // First layer: shift and clamp to 0..127
-                        if (shifted < 0)
-                            neuron_value <= 0;
-                        else if (shifted > 127)
-                            neuron_value <= 127;
+                        if (clamp_neg)
+                            neuron_value <= 32'sd0;
+                        else if (clamp_big)
+                            neuron_value <= 32'sd127;
                         else
                             neuron_value <= shifted;
                     end else begin

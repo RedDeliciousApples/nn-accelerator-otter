@@ -72,22 +72,52 @@
     logic weAddrValid;      // active when saving (WE) to valid memory address
     logic [1:0] eff_size;   // access size/sign, forced to word while ACC_BUSY
     logic eff_sign;
-       
-    (* rom_style="{distributed | block}" *)
-    (* ram_decomp = "power" *) logic [31:0] memory [0:16383];
-    
+
+    // port-2 mux: the accelerator owns the data port while ACC_BUSY
+    logic [13:0] ram_addr2;
+    logic [31:0] ram_din2, ram_din2_lane;
+    logic        ram_we2, ram_rden2;
+    logic [3:0]  byte_we;
+
+    (* ram_style = "block" *) logic [31:0] memory [0:16383];
+
     initial begin
         $readmemh("otter_memory.mem", memory, 0, 16383);
     end
-    
-    //  while ACC_BUSY the accelerator has the data port
-    //  MMIO decode and IO buffers stay on the CPU's signals
-    assign wordAddr2 = ACC_BUSY ? ACC_ADDR[15:2] : MEM_ADDR2[15:2];
-    assign byteOffset = ACC_BUSY ? ACC_ADDR[1:0] : MEM_ADDR2[1:0];  // byte offset of memory address
-    assign eff_size = ACC_BUSY ? 2'b10 : MEM_SIZE;
-    assign eff_sign = ACC_BUSY ? 1'b0  : MEM_SIGN;
-    assign ACC_DOUT = memReadWord;
-         
+
+    //for vivado bram inference
+    assign wordAddr2     = MEM_ADDR2[15:2];
+    assign byteOffset    = ACC_BUSY ? 2'b00 : MEM_ADDR2[1:0];
+    assign eff_size      = ACC_BUSY ? 2'b10 : MEM_SIZE;
+    assign eff_sign      = ACC_BUSY ? 1'b0  : MEM_SIGN;
+
+    assign ram_addr2     = ACC_BUSY ? ACC_ADDR[15:2] : wordAddr2;
+    assign ram_din2      = ACC_BUSY ? ACC_DIN : MEM_DIN2;
+    assign ram_we2       = ACC_BUSY ? ACC_WE : weAddrValid;
+    assign ram_rden2     = ACC_BUSY ? ACC_RDEN : MEM_RDEN2;
+    assign ram_din2_lane = ram_din2 << {byteOffset, 3'b000};
+    assign ACC_DOUT      = memReadWord;
+
+    // Byte-enable write mask
+    always_comb begin
+        byte_we = 4'b0000;
+        if (ram_we2) begin
+            case (eff_size)
+                2'b00: byte_we = 4'b0001 << byteOffset;   // sb
+                2'b01: begin                              // sh
+                    case (byteOffset)
+                        2'b00: byte_we = 4'b0011;
+                        2'b01: byte_we = 4'b0110;
+                        2'b10: byte_we = 4'b1100;
+                        default: byte_we = 4'b0000;
+                    endcase
+                end
+                2'b10: byte_we = (byteOffset == 2'b00) ? 4'b1111 : 4'b0000; // sw
+                default: byte_we = 4'b0000;
+            endcase
+        end
+    end
+
     // NOT USED IN OTTER
     //Check for misalligned or out of bounds memory accesses 
     //assign ERR = ((MEM_ADDR1 >= 2**ACTUAL_WIDTH)|| (MEM_ADDR2 >= 2**ACTUAL_WIDTH)
@@ -101,34 +131,18 @@
     
     // BRAM requires all reads and writes to occur synchronously
     always_ff @(posedge MEM_CLK) begin
-    
-      // save data (WD) to memory (ADDR2), or a word from the accelerator while busy
-      if (ACC_BUSY == 1) begin
-        if (ACC_WE)
-            memory[wordAddr2] <= ACC_DIN;                          // accelerator word write
-      end
-      else if (weAddrValid == 1) begin  //(MEM_WE == 1) && (MEM_ADDR2 < 16'hFFFD)) begin   // write enable and valid address space
-        case({MEM_SIZE,byteOffset})
-            4'b0000: memory[wordAddr2][7:0]   <= MEM_DIN2[7:0];     // sb at byte offsets
-            4'b0001: memory[wordAddr2][15:8]  <= MEM_DIN2[7:0];
-            4'b0010: memory[wordAddr2][23:16] <= MEM_DIN2[7:0];
-            4'b0011: memory[wordAddr2][31:24] <= MEM_DIN2[7:0];
-            4'b0100: memory[wordAddr2][15:0]  <= MEM_DIN2[15:0];    // sh at byte offsets
-            4'b0101: memory[wordAddr2][23:8]  <= MEM_DIN2[15:0];
-            4'b0110: memory[wordAddr2][31:16] <= MEM_DIN2[15:0];
-            4'b1000: memory[wordAddr2]        <= MEM_DIN2;          // sw
-			
-			//default: memory[wordAddr2] <= 32'b0  // unsupported size, byte offset combination
-			// removed to avoid mistakes causing memory to be zeroed.
-        endcase
-      end
+        // write the selected byte lanes (CPU sb/sh/sw or accelerator word write)
+        if (byte_we[0]) memory[ram_addr2][7:0]   <= ram_din2_lane[7:0];
+        if (byte_we[1]) memory[ram_addr2][15:8]  <= ram_din2_lane[15:8];
+        if (byte_we[2]) memory[ram_addr2][23:16] <= ram_din2_lane[23:16];
+        if (byte_we[3]) memory[ram_addr2][31:24] <= ram_din2_lane[31:24];
 
         // read all data synchronously required for BRAM
         if(MEM_RDEN1)                       // need EN for extra load cycle to not change instruction
             MEM_DOUT1 <= memory[MEM_ADDR1];
 
-        if(ACC_BUSY ? ACC_RDEN : MEM_RDEN2)   // Read word from memory (accelerator while busy)
-            memReadWord <= memory[wordAddr2];
+        if(ram_rden2)                       // accelerator while busy
+            memReadWord <= memory[ram_addr2];
     end
        
     // Change the data word into sized bytes and sign extend 
