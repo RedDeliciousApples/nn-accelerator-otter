@@ -304,3 +304,6 @@ set_property PACKAGE_PIN U17 [get_ports {buttons[0]}]
 	#set_property IOSTANDARD LVCMOS33 [get_ports {QspiDB[3]}]
 #set_property PACKAGE_PIN K19 [get_ports QspiCSn]					
 	#set_property IOSTANDARD LVCMOS33 [get_ports QspiCSn]
+
+
+create_generated_clock -name s_clk -source [get_ports clk] -divide_by 2 [get_pins s_clk_reg/Q]

@@ -49,18 +49,22 @@ module dot_doer(
     
     assign last_group = layer_sel ? 8'd195 : 8'd7; // count starts at 0
     assign next_sum = acc + {{14{mac4_result[17]}}, mac4_result};
-    assign shifted  = next_sum >>> shift_amt;
+
+    assign shifted  = acc >>> shift_amt;
 
     // using OR reduction instead of if/else to help with timing
     logic clamp_neg, clamp_big;
     assign clamp_neg = shifted[31];      // shifted < 0
     assign clamp_big = |shifted[31:7];   // shifted > 127 (only when !clamp_neg)
+
+    assign neuron_value = layer_sel
+                        ? (clamp_neg ? 32'sd0 : clamp_big ? 32'sd127 : shifted)
+                        : acc;
     
     always_ff @(posedge clk) begin
         if (rst) begin
             acc          <= 0;
             group_count  <= 0;
-            neuron_value       <= 0;
             neuron_value_ready <= 0;
         end else begin
             neuron_value_ready <= 0;
@@ -72,22 +76,8 @@ module dot_doer(
                 acc         <= next_sum;
                 group_count <= group_count + 1'b1;
     
-                if (group_count == last_group) begin
-                    if (layer_sel) begin
-                        // First layer: shift and clamp to 0..127
-                        if (clamp_neg)
-                            neuron_value <= 32'sd0;
-                        else if (clamp_big)
-                            neuron_value <= 32'sd127;
-                        else
-                            neuron_value <= shifted;
-                    end else begin
-                        // Second layer: keep the full score
-                        neuron_value <= next_sum;
-                    end
-    
+                if (group_count == last_group)
                     neuron_value_ready <= 1;
-                end
             end
         end
     end
