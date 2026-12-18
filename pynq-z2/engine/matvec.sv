@@ -1,0 +1,72 @@
+`timescale 1ns / 1ps
+// Matrix x vector engine, int8 in, int32 out. The body is yours.
+//
+// One job, all over the input stream:
+//   1. the vector:  row_beats beats, 8 int8 values each
+//   2. the matrix:  rows x row_beats beats, row after row
+// Byte 0 of a beat is tdata[7:0]. Byte j of a weight beat multiplies byte j of
+// the matching vector beat. All values are SIGNED.
+//
+// One int32 result per row goes out, two to a beat: the earlier row in
+// tdata[31:0], the later one in tdata[63:32]. rows is always even.
+// m_axis_tlast = 1 on the last beat of the job, and only there.
+//
+// Rules
+//   - End rows and jobs by COUNTING. Ignore s_axis_tlast: the DMA sets it at the
+//     end of the vector transfer and again at the end of the matrix transfer.
+//   - Once m_axis_tvalid is 1, hold it, tdata and tlast until m_axis_tready.
+//   - Don't accept input you have nowhere to put (s_axis_tready = 0).
+//   - After a job, be ready for the next one, which may have other sizes.
+//   - row_beats and rows are steady from before a job until it has finished.
+module matvec(
+    input  logic        aclk,
+    input  logic        aresetn,          // synchronous, active LOW
+
+    input  logic [7:0]  row_beats,        // 1..96  (row length / 8)
+    input  logic [15:0] rows,             // 2..32000, even
+
+    input  logic [63:0] s_axis_tdata,
+    input  logic        s_axis_tlast,
+    input  logic        s_axis_tvalid,
+    output logic        s_axis_tready,
+
+    output logic [63:0] m_axis_tdata,
+    output logic        m_axis_tlast,
+    output logic        m_axis_tvalid,
+    input  logic        m_axis_tready
+);
+
+    // Vector buffer: up to 96 words of 64 bits. Read it combinationally
+    // (assign x = vec[index];) so the data is there in the same cycle.
+    logic [63:0] vec [0:95];
+    logic beat;
+    logic [6:0] index;
+    logic state; //for now, 0 = load, 1 = calculate
+    logic last;
+    assign last = (index == row_beats-1);
+    //temp
+    assign s_axis_tready = 1;
+    always_ff @(posedge aclk) begin
+        if (!aresetn) begin
+            index <= 0;
+        end
+        else if (beat) begin
+            if (last) begin //if this is the last beat of the row, reset
+                index <= 0;
+            end
+            else //otherwise, increment
+                index <= index + 1;
+        end
+    end
+
+    assign beat = s_axis_tvalid & s_axis_tready;
+
+    always_ff @(posedge aclk) begin
+        if (!aresetn) begin
+        end
+        if (beat) begin
+            vec[index] <= s_axis_tdata;
+        end
+    end
+
+endmodule
