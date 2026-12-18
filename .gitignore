@@ -30,3 +30,4 @@ training-tools/artifacts/firmware/
 Thumbs.db
 *.swp
 *~
+firmware/build/

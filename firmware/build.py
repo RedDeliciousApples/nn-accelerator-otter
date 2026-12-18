@@ -1,6 +1,6 @@
 """Build a firmware source and merge the program into the data image.
 
-usage: python firmware/build.py [source.c]
+usage: python firmware/build.py [--no-copy] [source.c]
 source.c defaults to main.c (the accelerator firmware); use main_sw.c for the
 software baseline.
 Needs riscv64-unknown-elf-gcc with an rv32i/ilp32 multilib on PATH.
@@ -13,7 +13,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-SOURCE = sys.argv[1] if len(sys.argv) > 1 else "main.c"
+NO_COPY = "--no-copy" in sys.argv[1:]  # leave the Basys3 project's .mem alone
+ARGS = [a for a in sys.argv[1:] if a != "--no-copy"]
+SOURCE = ARGS[0] if ARGS else "main.c"
 
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / "build"
@@ -45,5 +47,6 @@ assert all(int(w, 16) == 0 for w in words[:CODE_LIMIT // 4]), "code area of the 
 words[:len(program_words)] = [f"{w:08x}" for w in program_words]
 (BUILD / "otter_memory.mem").write_text("\n".join(words) + "\n")
 print(f"program: {len(program)} bytes -> {BUILD / 'otter_memory.mem'}")
-shutil.copyfile(BUILD / "otter_memory.mem", VIVADO_MEM)
-print(f"copied -> {VIVADO_MEM}")
+if not NO_COPY:
+    shutil.copyfile(BUILD / "otter_memory.mem", VIVADO_MEM)
+    print(f"copied -> {VIVADO_MEM}")
