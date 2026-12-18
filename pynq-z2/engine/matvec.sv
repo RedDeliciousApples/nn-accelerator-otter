@@ -51,13 +51,15 @@ module matvec(
     assign job_done = row_done && (row_count == rows - 1);
 
     logic signed [31:0] acc;
-    logic signed [31:0] dot;
-    logic signed [31:0] r_dot;
+    logic signed [16:0] a0, a1, a2, a3;    // was [31:0]
+    logic signed [17:0] b0, b1;
+    logic signed [18:0] dot;
+    logic signed [18:0] r_dot;
     always_ff @(posedge aclk) begin
         if (s_axis_tready)
             r_dot <= dot;
     end
-    logic signed [15:0] prod [0:7];
+    (* use_dsp = "yes" *) logic signed [15:0] prod [0:7];
     always_ff @(posedge aclk) begin
         if (s_axis_tready) begin
         for (int i = 0; i < 8; i++)
@@ -140,14 +142,22 @@ module matvec(
             vec[index] <= s_axis_tdata;
         end
     end
+
+    // adder tree over the eight registered products
+
+
     always_comb begin
-        dot = 0;
-        //set acc to 0 then s_axis_tdata[8*j +: 8]
-        for (int j = 0; j < 8; j++)
-            dot += prod[j];
-
-
+        a0 = prod[0] + prod[1];
+        a1 = prod[2] + prod[3];
+        a2 = prod[4] + prod[5];
+        a3 = prod[6] + prod[7];
+        b0 = a0 + a1;
+        b1 = a2 + a3;
+        dot = b0 + b1;
     end
+
+
+
 
     always_ff @(posedge aclk) begin
         if (!aresetn) begin
