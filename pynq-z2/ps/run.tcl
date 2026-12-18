@@ -12,5 +12,6 @@ ps7_post_config
 targets -set -filter {name =~ "*A9*#0"}
 rst -processor
 dow ws/app/build/app.elf
+if {[file exists load.tcl]} { source load.tcl }    ;# extra data for DDR
 con
 puts "RESULT: program started"
