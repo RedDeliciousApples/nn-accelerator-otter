@@ -52,6 +52,13 @@ module matvec(
 
     logic signed [31:0] acc;
     logic signed [31:0] dot;
+    logic signed [15:0] prod [0:7];
+    logic r_caluculating_beat; //where r means registred, that is, delayed
+    assign r_caluculating_beat = beat && state;
+    logic r_row_done;
+    assign r_row_done = row_done;
+    logic r_job_done;
+    assign r_job_done = job_done;
 
     assign s_axis_tready = (!m_axis_tvalid || m_axis_tready);
     always_ff @(posedge aclk) begin
@@ -117,12 +124,12 @@ module matvec(
         end
         else begin
             if (m_axis_tready) m_axis_tvalid <= 0;     
-            if (row_done) begin
+            if (r_row_done) begin
                 have_first <= !have_first;
                 if (!have_first) first <= row_total;
                 else begin
                     m_axis_tdata  <= {row_total, first}; 
-                    m_axis_tlast <= job_done;
+                    m_axis_tlast <= r_job_done;
                     m_axis_tvalid <= 1;
                 end
             end
@@ -132,9 +139,9 @@ module matvec(
     always_ff @(posedge aclk) begin
         if (!aresetn)
             row_count <= 0;
-        else if (row_done) begin
+        else if (r_row_done) begin
             row_count <= row_count + 1;
-            if (job_done) begin
+            if (r_job_done) begin
                 row_count <= 0;
             end
         end
