@@ -161,6 +161,9 @@ int main(void)
 #ifdef ENGINE
     if (verify) {
         PRINT("\r\nchecked %u engine results against the ARM: %u wrong\r\n", checked, wrong);
+        uint32_t h = 2166136261u;
+        for (int i = 0; i < n; i++) h = (h ^ (uint32_t)out[i]) * 16777619u;
+        PRINT("checked pass: tokens %d, hash 0x%08x\r\n", n, (unsigned)h);
         continue;
     }
     PRINT("engine and DMA        %u ms (included in matmul below)\r\n", ms(t_engine));
