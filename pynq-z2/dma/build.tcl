@@ -9,6 +9,12 @@ if {[file exists stream_sum.sv]} {    ;# designs that use our own module
     update_compile_order -fileset sources_1
 }
 source system_bd.tcl
+if {[file exists fclk_mhz.txt]} {    ;# optional: try another FPGA clock
+    set f [open fclk_mhz.txt]; set mhz [string trim [read $f]]; close $f
+    set_property CONFIG.PCW_FPGA0_PERIPHERAL_FREQMHZ $mhz [get_bd_cells ps7]
+    puts "RESULT: asked for $mhz MHz, got [get_property CONFIG.PCW_ACT_FPGA0_PERIPHERAL_FREQMHZ [get_bd_cells ps7]] MHz"
+    save_bd_design
+}
 validate_bd_design
 set bd [get_files system.bd]
 generate_target all $bd
