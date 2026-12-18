@@ -52,7 +52,7 @@ module matvec(
 
     logic signed [31:0] acc;
     logic signed [31:0] dot;
-    //temp
+
     assign s_axis_tready = (s_axis_tvalid && m_axis_tready);
     always_ff @(posedge aclk) begin
         if (!aresetn) begin
