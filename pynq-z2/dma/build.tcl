@@ -4,8 +4,9 @@ set boards [file normalize board_files]
 create_project -force dma_build dma_build -part xc7z020clg400-1
 set_property board_part_repo_paths [list $boards] [current_project]
 set_property board_part [lindex [get_board_parts -filter {NAME =~ *pynq-z2*}] 0] [current_project]
-if {[file exists stream_sum.sv]} {    ;# designs that use our own module
-    import_files -norecurse {stream_sum.sv stream_sum_wrapper.v}
+set own [concat [glob -nocomplain *.sv] [glob -nocomplain *.v]]
+if {[llength $own]} {    ;# designs that use our own modules
+    import_files -norecurse $own
     update_compile_order -fileset sources_1
 }
 source system_bd.tcl

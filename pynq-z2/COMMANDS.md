@@ -27,4 +27,6 @@ Run these from WSL, in the repository root. Vivado output goes to
 | `pynq-z2/llm/run.sh ref` | stories15M on the PC, the reference output |
 | `pynq-z2/llm/run.sh app` then `run` | stories15M on the ARM |
 
-Put `INT8=1` in front of the `llm` commands for the int8 version.
+Put `INT8=1` in front of the `llm` commands for the int8 version, or
+`ENGINE=1` in front of `app` and `run` to use the FPGA engine
+(build it first with `pynq-z2/engine/run.sh hw`).

@@ -59,11 +59,16 @@ static uint64_t now_ticks(void)
 #define MAX_STEPS 256
 
 static uint64_t t_output, t_layers;      // time inside matmul
+#ifdef ENGINE
+#include "engine.h"
+#endif
 
 void matmul(float *xout, float *x, float *w, int n, int d)
 {
     uint64_t t0 = now_ticks();
-#ifdef INT8
+#if defined(ENGINE)
+    matmul_engine(&quant, xout, x, w, n, d);
+#elif defined(INT8)
     matmul_int8(&quant, xout, x, w, n, d);
 #else
     matmul_plain(xout, x, w, n, d);
@@ -135,7 +140,14 @@ int main(void)
     }
 
     static int out[MAX_STEPS];
-    int token = 1, n = 0;                // 1 = start of story
+    int token, n;
+#ifdef ENGINE
+    Xil_DCacheFlush();                   // the int8 weights, once
+    engine_init();
+    for (verify = 1; verify >= 0; verify--) {   // checked pass, then timed pass
+    t_output = t_layers = t_engine = 0;
+#endif
+    token = 1, n = 0;                    // 1 = start of story
     uint64_t start = now_ticks();
     for (int pos = 0; pos < MAX_STEPS; pos++) {
         float *logits = forward(&t, token, pos);
@@ -146,6 +158,13 @@ int main(void)
         out[n++] = token = best;
     }
     uint64_t total = now_ticks() - start;
+#ifdef ENGINE
+    if (verify) {
+        PRINT("\r\nchecked %u engine results against the ARM: %u wrong\r\n", checked, wrong);
+        continue;
+    }
+    PRINT("engine and DMA        %u ms (included in matmul below)\r\n", ms(t_engine));
+#endif
 
     PRINT("\r\n");
     for (int i = 0; i < n; i++) {        // newlines are stored as byte token <0x0A>
@@ -161,6 +180,9 @@ int main(void)
     PRINT("  matmul, layers      %u ms\r\n", ms(t_layers));
     PRINT("  matmul, output      %u ms\r\n", ms(t_output));
     PRINT("  everything else     %u ms\r\n", ms(total - t_layers - t_output));
+#ifdef ENGINE
+    }
+#endif
     PRINT("DONE\r\n");
     return 0;
 }
