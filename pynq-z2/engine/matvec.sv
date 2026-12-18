@@ -44,9 +44,14 @@ module matvec(
     logic state; //for now, 0 = load, 1 = calculate
     logic last;
     assign last = (index == row_beats-1);
+
+    logic [15:0] row_count;
+    logic row_done, job_done;
+    assign row_done = beat && state && last;
+    assign job_done = row_done && (row_count == rows - 1);
+
     logic signed [31:0] acc;
     logic signed [31:0] dot;
-    logic [15:0] row_count;
     //temp
     assign s_axis_tready = 1;
     always_ff @(posedge aclk) begin
@@ -56,8 +61,13 @@ module matvec(
         end
         else if (beat) begin
             if (last) begin //if this is the last beat of the row, reset
-                index <= 0;
+            if (job_done) begin
+                state <= 0;
+            end
+            else begin
                 state <= 1;
+            end
+                index <= 0;
             end
             else //otherwise, increment
                 index <= index + 1;
@@ -94,12 +104,10 @@ module matvec(
     end
 
 
-    logic               row_done;    // this beat finishes a row
     logic signed [31:0] row_total;   // only meaningful while row_done
     logic signed [31:0] first;       // earlier row of the pair
     logic               have_first; 
 
-    assign row_done  = beat && state && last;
     assign row_total = acc + dot;    // includes this beat's products
 
     always_ff @(posedge aclk) begin
@@ -114,6 +122,7 @@ module matvec(
                 if (!have_first) first <= row_total;
                 else begin
                     m_axis_tdata  <= {row_total, first}; 
+                    m_axis_tlast <= job_done;
                     m_axis_tvalid <= 1;
                 end
             end
@@ -125,11 +134,8 @@ module matvec(
             row_count <= 0;
         else if (row_done) begin
             row_count <= row_count + 1;
-            if (row_count == rows - 1) begin
-                m_axis_tlast <= 1;
-                m_axis_tdata <= {row_total, 0};
+            if (job_done) begin
                 row_count <= 0;
-                state <= 0;
             end
         end
     end
