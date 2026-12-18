@@ -90,19 +90,25 @@ module matvec(
     
     logic rr_calculating_beat;
     always_ff @(posedge aclk) begin
-        if (s_axis_tready)
+        if (!aresetn)
+            rr_calculating_beat <= 0;
+        else if (s_axis_tready)
             rr_calculating_beat <= r_calculating_beat;
     end
 
     logic rr_row_done;
     always_ff @(posedge aclk) begin
-        if (s_axis_tready)
+        if (!aresetn)
+            rr_row_done <= 0;
+        else if (s_axis_tready)
             rr_row_done <= r_row_done;
     end
 
     logic rr_job_done;
     always_ff @(posedge aclk) begin
-        if (s_axis_tready)
+        if (!aresetn)
+            rr_job_done <= 0;
+        else if (s_axis_tready)
             rr_job_done <= r_job_done;
     end
 
@@ -161,7 +167,7 @@ module matvec(
     logic signed [31:0] first;       // earlier row of the pair
     logic               have_first; 
 
-    assign row_total = acc + dot;    // includes this beat's products
+    assign row_total = acc + r_dot;    // includes this beat's products
 
     always_ff @(posedge aclk) begin
         if (!aresetn) begin
@@ -175,7 +181,7 @@ module matvec(
                 if (!have_first) first <= row_total;
                 else begin
                     m_axis_tdata  <= {row_total, first}; 
-                    m_axis_tlast <= r_job_done;
+                    m_axis_tlast <= rr_job_done;
                     m_axis_tvalid <= 1;
                 end
             end
