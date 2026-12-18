@@ -5,6 +5,10 @@
 #include <stdint.h>
 #include <string.h>
 #include "llama_core.h"
+#ifdef INT8                              // same weights and matmul in int8
+#include "quant.h"
+static Quant quant;
+#endif
 
 #ifdef HOST
 #include <stdio.h>
@@ -59,7 +63,11 @@ static uint64_t t_output, t_layers;      // time inside matmul
 void matmul(float *xout, float *x, float *w, int n, int d)
 {
     uint64_t t0 = now_ticks();
+#ifdef INT8
+    matmul_int8(&quant, xout, x, w, n, d);
+#else
     matmul_plain(xout, x, w, n, d);
+#endif
     uint64_t dt = now_ticks() - t0;
     if (d > 10000) t_output += dt;       // the dim x vocabulary projection
     else           t_layers += dt;
@@ -106,6 +114,15 @@ int main(void)
     s->q = buffer(c->dim);     s->att = buffer(c->n_heads * c->seq_len);
     s->logits = buffer(c->vocab_size);
     s->key_cache = buffer(kv); s->value_cache = buffer(kv);
+
+#ifdef INT8
+    // 15.2 million weights; the model file is 60.8 MB of floats
+    size_t floats = (60816028 - sizeof(Config)) / 4;
+    quant.base = (float *)(model + sizeof(Config));
+    quant.q = (int8_t *)buffer(floats / 4 + 1);
+    quant.scale = buffer(floats / 8 + 1);
+    quantize_model(&quant, c, &t.weights);
+#endif
 
     // tokenizer.bin: max length, then (score, length, bytes) for every token
     static const char *piece[32000];
