@@ -44,15 +44,18 @@ module matvec(
     logic state; //for now, 0 = load, 1 = calculate
     logic last;
     assign last = (index == row_beats-1);
+    logic signed [31:0] acc;
     //temp
     assign s_axis_tready = 1;
     always_ff @(posedge aclk) begin
         if (!aresetn) begin
             index <= 0;
+            state <= 0;
         end
         else if (beat) begin
             if (last) begin //if this is the last beat of the row, reset
                 index <= 0;
+                state <= 1;
             end
             else //otherwise, increment
                 index <= index + 1;
@@ -62,11 +65,16 @@ module matvec(
     assign beat = s_axis_tvalid & s_axis_tready;
 
     always_ff @(posedge aclk) begin
-        if (!aresetn) begin
-        end
-        if (beat) begin
+        if (beat && !state) begin
             vec[index] <= s_axis_tdata;
         end
     end
+
+    //set acc to 0 then s_axis_tdata[8*j +: 8]
+    for (int j = 0; j < 8; j++)
+        acc += $signed(s_axis_tdata[8*j +: 8]) * $signed(vec[index][8*j +: 8]);
+
+        if (last)
+            acc <= 0;
 
 endmodule
