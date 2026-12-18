@@ -45,6 +45,8 @@ module matvec(
     logic last;
     assign last = (index == row_beats-1);
     logic signed [31:0] acc;
+    logic signed [31:0] dot;
+    logic [15:0] row_count;
     //temp
     assign s_axis_tready = 1;
     always_ff @(posedge aclk) begin
@@ -69,12 +71,68 @@ module matvec(
             vec[index] <= s_axis_tdata;
         end
     end
+    always_comb begin
+        dot = 0;
+        //set acc to 0 then s_axis_tdata[8*j +: 8]
+        for (int j = 0; j < 8; j++)
+            dot += $signed(s_axis_tdata[8*j +: 8]) * $signed(vec[index][8*j +: 8]);
 
-    //set acc to 0 then s_axis_tdata[8*j +: 8]
-    for (int j = 0; j < 8; j++)
-        acc += $signed(s_axis_tdata[8*j +: 8]) * $signed(vec[index][8*j +: 8]);
 
-        if (last)
+    end
+
+    always_ff @(posedge aclk) begin
+        if (!aresetn) begin
             acc <= 0;
+        end
+        else if (beat) begin
+            if (last) begin //if this is the last beat of the row, reset
+                acc <= 0;
+            end
+            else //otherwise, accumulate
+                acc <= acc + dot;
+        end
+    end
+
+
+    logic               row_done;    // this beat finishes a row
+    logic signed [31:0] row_total;   // only meaningful while row_done
+    logic signed [31:0] first;       // earlier row of the pair
+    logic               have_first; 
+
+    assign row_done  = beat && state && last;
+    assign row_total = acc + dot;    // includes this beat's products
+
+    always_ff @(posedge aclk) begin
+        if (!aresetn) begin
+            have_first    <= 0;
+            m_axis_tvalid <= 0;
+        end
+        else begin
+            if (m_axis_tready) m_axis_tvalid <= 0;     
+            if (row_done) begin
+                have_first <= !have_first;
+                if (!have_first) first <= row_total;
+                else begin
+                    m_axis_tdata  <= {row_total, first}; 
+                    m_axis_tvalid <= 1;
+                end
+            end
+        end
+    end
+
+    always_ff @(posedge aclk) begin
+        if (!aresetn)
+            row_count <= 0;
+        else if (row_done) begin
+            row_count <= row_count + 1;
+            if (row_count == rows - 1) begin
+                m_axis_tlast <= 1;
+                m_axis_tdata <= {row_total, 0};
+                row_count <= 0;
+                state <= 0;
+            end
+        end
+    end
+
 
 endmodule
