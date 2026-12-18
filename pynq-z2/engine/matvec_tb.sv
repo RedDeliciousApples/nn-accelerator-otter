@@ -1,6 +1,6 @@
 `timescale 1ns / 1ps
 // Jobs from tiny to real sizes, each first without stalls, then with random
-// stalls on both sides. Stops at the first failing job.
+// stalls on both sides, then with a very slow receiver. Stops at the first failure.
 module matvec_tb;
     logic aclk = 0, aresetn = 0;
     always #5 aclk = ~aclk;
@@ -18,7 +18,8 @@ module matvec_tb;
         .m_axis_tdata(m_tdata), .m_axis_tlast(m_tlast),
         .m_axis_tvalid(m_tvalid), .m_axis_tready(m_tready));
 
-    bit stalls = 0;
+    bit stalls = 0, slow = 0;
+    int cycle = 0;
     int job = 0, errors = 0, got_rows = 0;
     int expected[$];
     logic [63:0] vector[96];
@@ -28,7 +29,10 @@ module matvec_tb;
         if (errors <= 6) $display("FAIL: job %0d: %s", job, why);
     endtask
 
-    always @(negedge aclk) m_tready <= !stalls || ($urandom_range(9) < 5);
+    always @(negedge aclk) begin
+        cycle++;
+        m_tready <= slow ? (cycle % 20 == 0) : !stalls || ($urandom_range(9) < 5);
+    end
 
     // receiver: check results, tlast, and that a waiting output stays put
     logic        held = 0, held_last;
@@ -71,7 +75,7 @@ module matvec_tb;
     task automatic run_job(int beats, int n_rows, bit extreme);
         job++; got_rows = 0;
         $display("job %0d: row_beats = %0d, rows = %0d, %s", job, beats, n_rows,
-                 stalls ? "with stalls" : "no stalls");
+                 slow ? "slow receiver" : stalls ? "with stalls" : "no stalls");
         row_beats = beats; rows = n_rows;
         for (int i = 0; i < beats; i++) begin
             vector[i] = random_beat(extreme);
@@ -108,8 +112,9 @@ module matvec_tb;
     initial begin
         repeat (4) @(negedge aclk);
         aresetn = 1;
-        for (int pass = 0; pass < 2; pass++) begin
-            stalls = pass;
+        for (int pass = 0; pass < 3; pass++) begin
+            stalls = (pass == 1);
+            slow   = (pass == 2);
             run_job(1, 2, 0);       // one weight beat per row
             run_job(4, 2, 0);       // longer rows
             run_job(4, 6, 0);       // several output beats
