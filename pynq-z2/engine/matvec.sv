@@ -53,12 +53,35 @@ module matvec(
     logic signed [31:0] acc;
     logic signed [31:0] dot;
     logic signed [15:0] prod [0:7];
-    logic r_caluculating_beat; //where r means registred, that is, delayed
-    assign r_caluculating_beat = beat && state;
+    always_ff @(posedge aclk) begin
+        if (s_axis_tready) begin
+        for (int i = 0; i < 8; i++)
+            prod[i] <= $signed(s_axis_tdata[8*i +: 8]) * $signed(vec[index][8*i +: 8]);
+        end
+    end
+    logic r_calculating_beat; //where r means registred, that is, delayed
+    always_ff @(posedge aclk) begin
+        if (!aresetn)
+            r_calculating_beat <= 0;
+        else if (s_axis_tready)     // hold still while the output is blocked
+            r_calculating_beat <= state && beat;
+    end
     logic r_row_done;
-    assign r_row_done = row_done;
+
+    always_ff @(posedge aclk) begin
+        if (!aresetn)
+            r_row_done <= 0;
+        else if (s_axis_tready)     // hold still while the output is blocked
+            r_row_done <= row_done;
+    end
+
     logic r_job_done;
-    assign r_job_done = job_done;
+        always_ff @(posedge aclk) begin
+        if (!aresetn)
+            r_job_done <= 0;
+        else if (s_axis_tready)     // hold still while the output is blocked
+            r_job_done <= job_done;
+    end
 
     assign s_axis_tready = (!m_axis_tvalid || m_axis_tready);
     always_ff @(posedge aclk) begin
@@ -92,7 +115,7 @@ module matvec(
         dot = 0;
         //set acc to 0 then s_axis_tdata[8*j +: 8]
         for (int j = 0; j < 8; j++)
-            dot += $signed(s_axis_tdata[8*j +: 8]) * $signed(vec[index][8*j +: 8]);
+            dot += prod[j];
 
 
     end
@@ -101,8 +124,8 @@ module matvec(
         if (!aresetn) begin
             acc <= 0;
         end
-        else if (beat) begin
-            if (last) begin //if this is the last beat of the row, reset
+        else if (r_calculating_beat && s_axis_tready) begin
+            if (r_row_done) begin //if this is the last beat of the row, reset
                 acc <= 0;
             end
             else //otherwise, accumulate
@@ -124,7 +147,7 @@ module matvec(
         end
         else begin
             if (m_axis_tready) m_axis_tvalid <= 0;     
-            if (r_row_done) begin
+            if (r_row_done && s_axis_tready) begin
                 have_first <= !have_first;
                 if (!have_first) first <= row_total;
                 else begin
@@ -139,9 +162,9 @@ module matvec(
     always_ff @(posedge aclk) begin
         if (!aresetn)
             row_count <= 0;
-        else if (r_row_done) begin
+        else if (row_done) begin
             row_count <= row_count + 1;
-            if (r_job_done) begin
+            if (job_done) begin
                 row_count <= 0;
             end
         end
