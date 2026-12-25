@@ -20,10 +20,19 @@
 *.backup.log
 *.idea
 
+# PPA reports produced by scripts/ppa.tcl
+ppa_reports/
+
 # Downloaded Python datasets and caches
 training-tools/data/
 training-tools/__pycache__/
 training-tools/artifacts/firmware/
+
+# Python virtual environment
+.venv/
+
+# Firmware build output
+firmware/build/
 
 # Editor and operating-system files
 .DS_Store
