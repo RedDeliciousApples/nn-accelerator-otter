@@ -46,7 +46,7 @@ Reads `otter_data.mem` from the run dir.
 To run the full system, which is firmware + CPU + accelerator:
 
 ```powershell
-python training-tools\export_firmware_data.py 3
+python training-tools\export_firmware_data.py --index 23
 python firmware\build.py
 Copy-Item firmware\build\otter_memory.mem $run -Force
 
