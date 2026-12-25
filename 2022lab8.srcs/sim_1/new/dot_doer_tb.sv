@@ -1,14 +1,22 @@
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
+// Company: Cal Poly
+// Engineer: Christian Saliba and Kai Hoag
+// 
+// Create Date: 11/04/2026 11:32:45 AM
+// Design Name: 
 // Module Name: dot_doer_tb
-// Description: Testbench for dot_doer, with mac4 in front of it so the test uses
-//              real packed int8 words (x = image/hidden word, w = weight word).
-//
-// Flow of each test (see run_row):
-//   1. set layer_sel / shift_amt / bias
-//   2. pulse start_row for one clock   -> acc loads the bias
-//   3. for each group: drive x_word / w_word, hold add_en for one clock
-//   4. wait for neuron_value_ready, compare neuron_value with the expected value
+// Project Name: nn-accel-otter
+// Target Devices: Basys3 - Artix-7 XC7A35T-1CPG236C
+// Tool Versions: Vivado 2026.2
+// Description: 
+// Testbench for dot_doer with mac4
+// Dependencies: mac4.sv, dot_doer.sv
+// 
+// Revision:
+// Revision 0.01 - File Created
+// Additional Comments:
+// 
 //////////////////////////////////////////////////////////////////////////////////
 
 module dot_doer_tb();
@@ -52,19 +60,17 @@ module dot_doer_tb();
         .neuron_value       (neuron_value)
     );
 
-    //- clock
+    // clock @ 50 mhz
     initial begin
         clk = 0;
         forever #10 clk = ~clk;
     end
 
-    //- Words to feed, index 0 first. Layer 1 uses 196 groups, layer 2 uses 8.
     reg [31:0] x_mem [0:195];
     reg [31:0] w_mem [0:195];
 
     integer g;
 
-    // Fill the first n entries of both arrays with one repeated word each
     task fill(input integer n, input [31:0] w, input [31:0] x);
         integer j;
         begin
@@ -75,7 +81,7 @@ module dot_doer_tb();
         end
     endtask
 
-    // Run one row and check it. layer: 1 = layer 1 (196 groups), 0 = layer 2 (8 groups)
+    // Run one row and check it
     task run_row(input layer, input [4:0] shift, input signed [31:0] bias_in,
                  input signed [31:0] expected, input [255:0] name);
         integer n;

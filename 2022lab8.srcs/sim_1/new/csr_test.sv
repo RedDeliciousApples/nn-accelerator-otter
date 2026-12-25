@@ -1,44 +1,24 @@
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
+// Company: Cal Poly
+// Engineer: Christian Saliba and Kai Hoag
 // 
 // Create Date: 02/26/2026 01:16:15 PM
 // Design Name: 
 // Module Name: csr_test
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
+// Project Name: nn-accel-otter
+// Target Devices: Basys3 - Artix-7 XC7A35T-1CPG236C
+// Tool Versions: Vivado 2026.2
 // Description: 
-// 
-// Dependencies: 
-// 
-// Revision:
-// Revision 0.01 - File Created
-// Additional Comments:
-// 
-//////////////////////////////////////////////////////////////////////////////////
-
-
-`timescale 1ns / 1ps
-//////////////////////////////////////////////////////////////////////////////////
-// Company: Ratner Surf Designs
-// Engineer:  James Ratner
-// 
-// Create Date: 01/07/2020 12:59:51 PM
-// Design Name: 
-// Module Name: Ex6_6_testbench
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: Testbench file for Exp 6
-// 
-// Dependencies: 
+// Testbench that checks the CSR
+// (mepc/mtvec/mstatus) path.
+// not self-checking, requires using the waveform viewer
+// Dependencies: CSR_v1_05.sv
 // 
 // Revision:
-// Revision 0.01 - File Created
+// Revision 0.01 - File Created 
 // Additional Comments:
-// 
+// part of lab 8 for CPE 233
 //////////////////////////////////////////////////////////////////////////////////
 
 module csr_test(); 
@@ -66,10 +46,10 @@ CSR my_csr(
     .CSR_MSTATUS_MIE (mstatus_3) );
 
    
-  //- Generate periodic clock signal    
+  //50 mhz clock   
    initial    
       begin       
-         clk = 0;   //- init signal        
+         clk = 0;   
          forever  #10 clk = ~clk;    
       end                        
          
